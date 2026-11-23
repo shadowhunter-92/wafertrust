@@ -34,7 +34,7 @@ jobs:
       # Full suite via run_tests.py: secsgem leaves non-daemon cleanup threads that
       # can block interpreter shutdown after all tests pass (Windows race). The runner
       # collects the real unittest result and exits with the correct status deterministically.
-      - name: Run hardening + custody/anchor + secs transport tests
+      - name: Run hardening + custody/anchor + secs + opcua transport tests
         working-directory: wafertrust
         run: python run_tests.py
 
@@ -50,9 +50,14 @@ jobs:
         working-directory: wafertrust
         run: python secs_demo.py
 
+      - name: Run real OPC UA demo
+        working-directory: wafertrust
+        run: python opcua_demo.py
+
       - name: Re-verify exported flight recorders
         working-directory: wafertrust
         run: |
           python verify_export.py audit
           python verify_export.py maintenance
           python verify_export.py secs
+          python verify_export.py opcua

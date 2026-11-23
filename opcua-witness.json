@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "witness_id": "did:key:ed25519:084cc298cbd44a359d8c54fd5cd6f1c8a9fd6c74c513322180eb34a41899e796",
+  "checkpoint_sha256": "57f6b4f8ae3ac9741c8a21c72dc87398f01d171deb96785bf2ee17cddfb3972c",
+  "seq": 7,
+  "head_hash": "8f8e058a60e6befa120da6eec5650f323327bb587a975159f6415ee6545878e6",
+  "witnessed_at": "2026-11-22T02:23:04.053581+00:00",
+  "anchor_reference": "local-witness-only",
+  "signature_hex": "d73eb94e8f94bf2247466d1e6f4ed983cf6790a59e4276a70795f91814768d54cf3c9e0ebbd165696dcbc8aea6758de306af587bd25056bb7e5f5987ca1a6402"
+}

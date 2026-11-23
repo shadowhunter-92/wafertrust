@@ -24,7 +24,7 @@ import os
 import sys
 import unittest
 
-MODULES = ("test_hardening", "test_custody_anchor", "test_secs_transport")
+MODULES = ("test_hardening", "test_custody_anchor", "test_secs_transport", "test_opcua_transport")
 
 
 def main() -> int:

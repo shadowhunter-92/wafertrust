@@ -45,8 +45,9 @@ boundary: read calls are logged, and writes require approval and sufficient conf
   qualified timestamp authority (details below).
 - **Fab-first, MCP-wire integration.** Reads, equipment constants, process jobs, and carriers
   are routed through the MCP `tools/call` representation. The default demos are a library demo,
-  not a standalone MCP server. An optional wire path (`secs_demo.py`) speaks real HSMS/SECS-II
-  to a software equipment simulator; see the wire-path section below.
+  not a standalone MCP server. Optional wire paths speak real protocols to a software equipment
+  simulator: `secs_demo.py` (HSMS/SECS-II) and `opcua_demo.py` (OPC UA / IEC 62541); see the
+  wire-path sections below.
 - **Real kernel, not a mock.** Governance uses AgentBridge's actual `GovernanceGateway`
   (`require_verified=True`) for policy, budgets, approvals, and audit. Approval grants are
   one-shot and bound to the exact request: an approved retry must reuse the blocked call's
@@ -150,11 +151,15 @@ python verify_export.py audit --operator-key "$OPERATOR_PUB_HEX" --witness-key "
 | `secs_demo.py` | Real HSMS/SECS-II wire path: the same governed scenes over a TCP connection to a software equipment simulator, then a signed export. See the wire-path section below. |
 | `secs_equipment_sim.py` | Software HSMS/SECS-II equipment simulator (SEMI E37 passive). Speaks real SECS-II over TCP; runs standalone or in-process for tests. Not real equipment. |
 | `hsms_equipment.py` | HSMS host adapter (SEMI E37 active) implementing the same `.dispatch(tool, arguments)` contract over a bounded SECS-II tool subset. |
+| `opcua_demo.py` | Real OPC UA wire path: the same governed scenes over an opc.tcp connection to a software equipment simulator (NoSecurity localhost), then a signed export. See the OPC UA wire-path section below. |
+| `opcua_equipment_sim.py` | Software OPC UA equipment simulator (IEC 62541). Speaks real OPC UA Binary over opc.tcp; runs standalone or in-process for tests. Not real equipment. |
+| `opcua_equipment.py` | OPC UA client adapter implementing the same `.dispatch(tool, arguments)` contract over a bounded tool subset (Read for queries, MethodCall for governed writes). |
 | `verify_export.py` | Standalone verifier: re-checks an exported chain, checkpoint signature, journal linkage, and witness anchor (with optional pinned trust roots + TSA token) without the simulator. |
-| `run_tests.py` | Deterministic full-suite runner (48 tests). Exits with the real unittest status even if a secsgem cleanup thread lingers at shutdown. |
+| `run_tests.py` | Deterministic full-suite runner (67 tests). Exits with the real unittest status even if a secsgem cleanup thread lingers at shutdown. |
 | `test_hardening.py` | 14 tests: fail-closed authentication, request-bound approvals, budget breaker, idempotency, export/checkpoint tamper detection. |
 | `test_custody_anchor.py` | 13 tests: encrypted keystore round-trip + wrong-passphrase rejection, witness anchor + tamper detection, mocked TSA, durable identity across restart, pinned-root verification. |
 | `test_secs_transport.py` | 21 tests: SECS-II decode helpers, simulator read/write paths, host adapter loopback, fail-closed connect, and governed reads/writes audited over the real wire. |
+| `test_opcua_transport.py` | 19 tests: OPC UA simulator read/write/method paths, client adapter loopback, fail-closed connect, and governed reads/writes audited over the real opc.tcp wire. |
 | `keystore.py` | Optional encrypted-at-rest key custody (AES-256-GCM under a scrypt passphrase); persists agent/operator/witness keys across restarts. |
 | `anchor.py` | Independent-witness anchor wrapper over the kernel's `external_anchor`; creates and verifies a witness envelope over the checkpoint. |
 | `tsa.py` | Optional RFC 3161 TSA adapter (`rfc3161ng`); timestamps the checkpoint digest. Mocked in tests/CI; pinned FreeTSA cert for live use. |
@@ -190,27 +195,57 @@ python secs_demo.py
 python verify_export.py secs
 ```
 
-The full suite (48 tests) runs through `python run_tests.py`. That runner collects the real
+The full suite (67 tests) runs through `python run_tests.py`. That runner collects the real
 unittest result and exits with the correct status deterministically, because secsgem can leave
 a non-daemon cleanup thread alive at interpreter shutdown after every test has passed. A failing
 suite still exits non-zero. The individual non-HSMS modules also run under `python -m unittest`.
 
+## Real OPC UA wire path (optional)
+
+`opcua_demo.py` drives the same governance gateway over a real OPC UA (IEC 62541) opc.tcp
+connection to `opcua_equipment_sim.py`, a software equipment simulator running as a separate
+process. The protocol boundary is real. The governed device is not: it is a software simulator,
+not real fab equipment, and this makes no production-safety or compliance claim.
+
+- Bounded tool subset mapped to standard OPC UA services: `get_equipment_status`,
+  `get_status_variable`, `list_status_variables`, and `list_equipment_constants` use the **Read**
+  service on Variable nodes; `set_equipment_constant` and `execute_command` use **MethodCall**
+  (`SetConstant`, `ExecuteCommand`) returning an integer ack that mirrors the SECS EAC/HCACK
+  semantics, so the simulator can enforce range limits and record blast-radius accounting
+  server-side. Process-job, carrier, alarm, and security tools are not wired and raise `OpcuaError`.
+- The simulator runs **NoSecurity on localhost**: no TLS, no application certificate, no message
+  signing or encryption (asyncua logs "No signing policy available" by design). This is a
+  deliberate bounded-slice limit, not a production OPC UA security posture; real deployments use
+  SignAndEncrypt with certificates. No companion information model, subscriptions, or discovery.
+- Governance is unchanged: identity, policy, budgets, approvals, and the hash-chained audit sit
+  above the wire boundary exactly as in the in-process and HSMS demos. The export re-verifies the
+  same way.
+- Dependency: `asyncua==2.1.0` (LGPL-3.0-or-later), imported as a separable pip dependency, not
+  vendored. WaferTrust's own code stays Apache-2.0. Only the OPC UA demo and tests import it.
+
+Run it, then re-verify the export:
+
+```bash
+python opcua_demo.py
+python verify_export.py opcua
+```
+
 ## Artifacts (the proof)
 
-- `audit-flight-recorder.jsonl`, `maintenance-flight-recorder.jsonl`, `secs-flight-recorder.jsonl` — complete audit exports:
+- `audit-flight-recorder.jsonl`, `maintenance-flight-recorder.jsonl`, `secs-flight-recorder.jsonl`, `opcua-flight-recorder.jsonl` — complete audit exports:
   every field of every entry (seq, timestamp, actor, action, protocols, capability, decision,
   reason, cost, prev_hash, entry_hash). Independently verifiable from the file alone.
-- `audit-checkpoint.json`, `maintenance-checkpoint.json`, `secs-checkpoint.json` — Ed25519-signed checkpoints over the
+- `audit-checkpoint.json`, `maintenance-checkpoint.json`, `secs-checkpoint.json`, `opcua-checkpoint.json` — Ed25519-signed checkpoints over the
   chain head, produced with a separate operator key.
-- `audit-witness.json`, `maintenance-witness.json`, `secs-witness.json` — independent-witness envelopes co-signing the
+- `audit-witness.json`, `maintenance-witness.json`, `secs-witness.json`, `opcua-witness.json` — independent-witness envelopes co-signing the
   checkpoint digest and sequence with a third, distinct key.
-- `audit-anchor.json`, `maintenance-anchor.json`, `secs-anchor.json` — anchor metadata: the operator/witness public
+- `audit-anchor.json`, `maintenance-anchor.json`, `secs-anchor.json`, `opcua-anchor.json` — anchor metadata: the operator/witness public
   keys, the anchor reference, and whether an independent time anchor was applied.
 - `audit-tsa-token.der`, `maintenance-tsa-token.der` — *optional* RFC 3161 TSA tokens, present only
   when a `TsaClient` is configured (the demos default to witness-only, so these are absent).
-- `audit-call-journal.jsonl`, `maintenance-call-journal.jsonl`, `secs-call-journal.jsonl` — exact tool arguments and
+- `audit-call-journal.jsonl`, `maintenance-call-journal.jsonl`, `secs-call-journal.jsonl`, `opcua-call-journal.jsonl` — exact tool arguments and
   outcomes for every governed call, bound to audit entry hashes. The secs journal is from the real
-  HSMS/SECS-II wire run to the software simulator.
+  HSMS/SECS-II wire run and the opcua journal from the real OPC UA wire run, both to the software simulator.
 - `secsgem-run-log.txt`, `maintenance-run-log.txt` — console run logs from the current code.
 
 Verify any export yourself (requires the AgentBridge clone, no simulator):
@@ -219,6 +254,7 @@ Verify any export yourself (requires the AgentBridge clone, no simulator):
 python verify_export.py audit
 python verify_export.py maintenance
 python verify_export.py secs
+python verify_export.py opcua
 ```
 
 The hash chain detects edits within the retained history; it is not WORM storage or
@@ -243,10 +279,12 @@ pip install -r requirements.txt
 PYTHONUTF8=1 python demo.py
 PYTHONUTF8=1 python maintenance_demo.py
 PYTHONUTF8=1 python secs_demo.py
+PYTHONUTF8=1 python opcua_demo.py
 PYTHONUTF8=1 python run_tests.py
 python verify_export.py audit
 python verify_export.py maintenance
 python verify_export.py secs
+python verify_export.py opcua
 ```
 
 `fab_gateway.py` resolves the kernel at `../agentbridge`, so the two folders must stay

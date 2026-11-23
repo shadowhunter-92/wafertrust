@@ -28,3 +28,10 @@ rfc3161ng==2.1.3
 # License LGPL-2.1-or-later, used as a separable pip dependency (imported, not vendored);
 # WaferTrust's own code stays Apache-2.0. Optional: only the HSMS demo/tests import it.
 secsgem==0.3.0
+
+# Real OPC UA wire path (IEC 62541): opcua_equipment_sim.py + opcua_equipment.py.
+# License LGPL-3.0-or-later, used as a separable pip dependency (imported, not vendored);
+# WaferTrust's own code stays Apache-2.0. Optional: only the OPC UA demo/tests import it.
+# Pulls transitive deps (aiosqlite, anyio, python-dateutil, pytz, sortedcontainers,
+# typing-extensions). Requires cryptography>=45.0.0, satisfied by the 50.0.2 pin above.
+asyncua==2.1.0
