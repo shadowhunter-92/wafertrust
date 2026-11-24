@@ -9,10 +9,15 @@ import asyncio
 import os
 import socket
 import tempfile
+import threading
 import unittest
+from types import SimpleNamespace
 
 from secs_equipment_sim import SecsEquipmentSim, SV_MODEL, EC_MODEL
 from secsgem.secs.functions import (SecsS01F02, SecsS01F04, SecsS02F16, SecsS02F42)
+from secsgem.hsms.connection_state_machine import ConnectionState, ConnectionStateMachine
+from secsgem.hsms.message import HsmsMessage
+from secsgem.hsms.select_req_header import HsmsSelectReqHeader
 from hsms_equipment import (decode_online_data, decode_sv_values, decode_eac,
                             decode_hcack, HsmsError, HsmsEquipment, DEMO_SVIDS, DEMO_ECIDS)
 from fab_gateway import FabGovernanceGateway
@@ -50,12 +55,96 @@ def wait_selected(handler, timeout=6.0) -> bool:
     t0 = time.time()
     while time.time() - t0 < timeout:
         csm = handler.protocol.connection_state
-        cs = getattr(csm, "current_state", None)
-        name = getattr(cs, "name", str(cs))
-        if "SELECTED" in name.upper():
+        if csm.current == ConnectionState.CONNECTED_SELECTED:
             return True
         time.sleep(0.05)
     return False
+
+
+class SelectionWait(unittest.TestCase):
+    def test_adapter_wait_rejects_connected_not_selected(self):
+        state = ConnectionStateMachine()
+        state.connect()
+        adapter = HsmsEquipment.__new__(HsmsEquipment)
+        adapter._handler = SimpleNamespace(
+            protocol=SimpleNamespace(connection_state=state)
+        )
+        self.assertFalse(adapter._wait_selected(0.01))
+        state.select()
+        self.assertTrue(adapter._wait_selected(0.01))
+
+    def test_test_helper_rejects_connected_not_selected(self):
+        state = ConnectionStateMachine()
+        state.connect()
+        handler = SimpleNamespace(protocol=SimpleNamespace(connection_state=state))
+        self.assertFalse(wait_selected(handler, timeout=0.01))
+        state.select()
+        self.assertTrue(wait_selected(handler, timeout=0.01))
+
+
+class SelectOrdering(unittest.TestCase):
+    def test_select_request_waits_for_connected_transition(self):
+        sim = SecsEquipmentSim(port=free_port())
+        protocol = sim.handler.protocol
+        observed = []
+        protocol.send_select_rsp = lambda system_id: observed.append(protocol.connection_state.current)
+        protocol.send_reject_rsp = lambda *args: observed.append(None)
+        message = HsmsMessage(HsmsSelectReqHeader(1), b"")
+        connect_timer = threading.Timer(0.05, protocol._on_connected, args=({},))
+        connect_timer.start()
+        try:
+            protocol._HsmsProtocol__handle_hsms_requests_select_req(message)
+            self.assertEqual(observed, [ConnectionState.CONNECTED_SELECTED])
+        finally:
+            connect_timer.join(1.0)
+            if protocol.connection_state.current != ConnectionState.NOT_CONNECTED:
+                protocol._on_disconnected({})
+
+    def test_equipment_selects_before_sending_select_response(self):
+        sim = SecsEquipmentSim(port=free_port())
+        protocol = sim.handler.protocol
+        protocol.connection_state.connect()
+        observed = []
+        protocol.send_select_rsp = (
+            lambda system_id: observed.append(protocol.connection_state.current)
+        )
+        try:
+            message = HsmsMessage(HsmsSelectReqHeader(1), b"")
+            protocol._HsmsProtocol__handle_hsms_requests_select_req(message)
+            self.assertEqual(observed, [ConnectionState.CONNECTED_SELECTED])
+        finally:
+            protocol.connection_state.disconnect()
+
+
+class ShutdownSafety(unittest.TestCase):
+    def test_equipment_shutdown_skips_blocking_separate_request_send(self):
+        sim = SecsEquipmentSim(port=free_port())
+        sent = []
+        sim.handler.protocol.send_separate_req = lambda: sent.append(True)
+        sim.handler.protocol._on_disconnecting({})
+        self.assertEqual(sent, [])
+
+    def test_selected_loopback_shutdown_finishes(self):
+        port = free_port()
+        sim = SecsEquipmentSim(port=port)
+        sim.start()
+        self.assertTrue(sim.wait_ready(5.0))
+        host = make_host(port)
+        host.enable()
+        self.assertTrue(wait_selected(host))
+        stopped = threading.Event()
+
+        def stop_sim():
+            sim.stop()
+            stopped.set()
+
+        thread = threading.Thread(target=stop_sim, daemon=True)
+        thread.start()
+        try:
+            self.assertTrue(stopped.wait(3.0), "simulator shutdown blocked")
+        finally:
+            host.disable()
+            thread.join(3.0)
 
 
 class SimReadPath(unittest.TestCase):

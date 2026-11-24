@@ -109,6 +109,20 @@ These are **not** provided, and no claim is made otherwise:
   wire protocol (HSMS/SECS-II) is real; the governed device is not.
 - `secsgem==0.3.0` is LGPL-2.1-or-later, used as a separable pip dependency (imported, not
   vendored). WaferTrust's own code remains Apache-2.0.
+- The host adapter and test helper require the exact `CONNECTED_SELECTED` state. A substring
+  check also matches `CONNECTED_NOT_SELECTED` and can return before selection is complete.
+- secsgem 0.3.0 sends SELECT_RSP before the passive equipment marks itself selected, and its
+  server can receive SELECT_REQ before the connected callback finishes. The simulator override
+  waits for the connected state transition, selects, then sends SELECT_RSP. This closes the gap
+  where a data message could trigger a control reject in a data response queue.
+- The simulator overrides the disconnection callback with a no-op, so SEPARATE_REQ is not sent on
+  any disconnect. In secsgem 0.3.0 the blocking send runs on the TCP receiver thread while
+  `disable()` waits for that same thread, which can deadlock during shutdown.
+- A repeated SELECT_REQ while already selected reaches the unconditional `select()` call and
+  raises `WrongSourceStateError`. The demo does not add duplicate select handling.
+- A truncated inbound HSMS frame can leave secsgem 0.3.0's protocol dispatcher waiting indefinitely
+  for the remaining bytes. The demo adds no frame reassembly timeout or malformed frame recovery.
+  These are bounded demo workarounds and limits, not production link hardening.
 - Bounded tool subset; standard SECS-II structures only. No GEM300, no SECS-I, no full tool
   mapping, no certification, and no production-safety or process-physics claim.
 - Governance is unchanged: identity, policy, budgets, approvals, and the hash-chained audit sit

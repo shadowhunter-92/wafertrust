@@ -12,6 +12,7 @@ from __future__ import annotations
 import time
 
 from secsgem.hsms import HsmsSettings, HsmsConnectMode, DeviceType
+from secsgem.hsms.connection_state_machine import ConnectionState
 from secsgem.secs import SecsHandler
 
 # Demo data-model IDs the adapter queries for list_* tools. A real host discovers IDs
@@ -61,9 +62,7 @@ class HsmsEquipment:
         t0 = time.time()
         while time.time() - t0 < timeout:
             csm = self._handler.protocol.connection_state
-            cs = getattr(csm, "current_state", None)
-            name = getattr(cs, "name", str(cs))
-            if "SELECTED" in name.upper():
+            if csm.current == ConnectionState.CONNECTED_SELECTED:
                 return True
             time.sleep(0.05)
         return False

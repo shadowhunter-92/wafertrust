@@ -17,7 +17,44 @@ import threading
 import time
 
 from secsgem.hsms import HsmsSettings, HsmsConnectMode, DeviceType
+from secsgem.hsms.protocol import HsmsProtocol
 from secsgem.secs import SecsHandler
+
+
+class _EquipmentHsmsProtocol(HsmsProtocol):
+    def __init__(self, settings):
+        super().__init__(settings)
+        self._connected_ready = threading.Event()
+        self.connection_state.connected.events.enter.register(self._mark_connected)
+        self.connection_state.connected.events.leave.register(self._mark_disconnected)
+
+    def _mark_connected(self, _):
+        self._connected_ready.set()
+
+    def _mark_disconnected(self, _):
+        self._connected_ready.clear()
+
+    # In secsgem 0.3.0, SELECT_RSP precedes the equipment state transition.
+    def _HsmsProtocol__handle_hsms_requests_select_req(self, message):
+        if self._connection.disconnecting:
+            self.send_reject_rsp(message.header.system, message.header.s_type, 4)
+        else:
+            # The server can receive SELECT_REQ before its connected callback finishes.
+            if not self._connected_ready.wait(5.0):
+                self.send_reject_rsp(message.header.system, message.header.s_type, 4)
+                return
+            self.connection_state.select()
+            self.send_select_rsp(message.header.system)
+
+    # The receiver thread cannot wait on its own blocking SEPARATE_REQ send.
+    def _on_disconnecting(self, _):
+        pass
+
+
+class _EquipmentHsmsSettings(HsmsSettings):
+    def create_protocol(self):
+        return _EquipmentHsmsProtocol(self)
+
 
 # Demo data model (mirrors equipment.py). (name, value) for SV; (name, value, min, max) for EC.
 SV_MODEL = {1001: ("WaferCount", 1250), 1002: ("ChamberTemp", 350), 1003: ("ChamberPressure", 100)}
@@ -59,9 +96,9 @@ class SecsEquipmentSim:
         self.scrapped_wafers = 0
         self.damage_usd = 0
         self.alarms: list[dict] = []
-        settings = HsmsSettings(address=address, port=port,
-                                connect_mode=HsmsConnectMode.PASSIVE,
-                                device_type=DeviceType.EQUIPMENT)
+        settings = _EquipmentHsmsSettings(address=address, port=port,
+                                          connect_mode=HsmsConnectMode.PASSIVE,
+                                          device_type=DeviceType.EQUIPMENT)
         self.handler = SecsHandler(settings)
         self.handler.register_stream_function(1, 1, self._on_s1f1)
         self.handler.register_stream_function(1, 3, self._on_s1f3)

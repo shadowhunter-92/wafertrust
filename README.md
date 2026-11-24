@@ -155,10 +155,10 @@ python verify_export.py audit --operator-key "$OPERATOR_PUB_HEX" --witness-key "
 | `opcua_equipment_sim.py` | Software OPC UA equipment simulator (IEC 62541). Speaks real OPC UA Binary over opc.tcp; runs standalone or in-process for tests. Not real equipment. |
 | `opcua_equipment.py` | OPC UA client adapter implementing the same `.dispatch(tool, arguments)` contract over a bounded tool subset (Read for queries, MethodCall for governed writes). |
 | `verify_export.py` | Standalone verifier: re-checks an exported chain, checkpoint signature, journal linkage, and witness anchor (with optional pinned trust roots + TSA token) without the simulator. |
-| `run_tests.py` | Deterministic full-suite runner (67 tests). Exits with the real unittest status even if a secsgem cleanup thread lingers at shutdown. |
+| `run_tests.py` | Deterministic full-suite runner (73 tests). Exits with the real unittest status even if a secsgem cleanup thread lingers at shutdown. |
 | `test_hardening.py` | 14 tests: fail-closed authentication, request-bound approvals, budget breaker, idempotency, export/checkpoint tamper detection. |
 | `test_custody_anchor.py` | 13 tests: encrypted keystore round-trip + wrong-passphrase rejection, witness anchor + tamper detection, mocked TSA, durable identity across restart, pinned-root verification. |
-| `test_secs_transport.py` | 21 tests: SECS-II decode helpers, simulator read/write paths, host adapter loopback, fail-closed connect, and governed reads/writes audited over the real wire. |
+| `test_secs_transport.py` | 27 tests: SECS-II decode helpers, simulator read/write paths, host adapter loopback, fail-closed connect, exact selected state checks, select ordering, live shutdown, and governed reads/writes audited over the real wire. |
 | `test_opcua_transport.py` | 19 tests: OPC UA simulator read/write/method paths, client adapter loopback, fail-closed connect, and governed reads/writes audited over the real opc.tcp wire. |
 | `keystore.py` | Optional encrypted-at-rest key custody (AES-256-GCM under a scrypt passphrase); persists agent/operator/witness keys across restarts. |
 | `anchor.py` | Independent-witness anchor wrapper over the kernel's `external_anchor`; creates and verifies a witness envelope over the checkpoint. |
@@ -187,6 +187,20 @@ claim.
   above the wire boundary exactly as in the in-process demo. The export re-verifies the same way.
 - Dependency: `secsgem==0.3.0` (LGPL-2.1-or-later), imported as a separable pip dependency, not
   vendored. WaferTrust's own code stays Apache-2.0. Only the HSMS demo and tests import it.
+- The host adapter and test helper require the exact `CONNECTED_SELECTED` state. A substring
+  check also matches `CONNECTED_NOT_SELECTED` and can return before selection is complete.
+- secsgem 0.3.0 sends SELECT_RSP before the passive equipment marks itself selected, and its
+  server can receive SELECT_REQ before the connected callback finishes. The simulator override
+  waits for the connected state transition, selects, then sends SELECT_RSP. This closes the gap
+  where a data message could trigger a control reject in a data response queue.
+- The simulator overrides the disconnection callback with a no-op, so SEPARATE_REQ is not sent on
+  any disconnect. In secsgem 0.3.0 the blocking send runs on the TCP receiver thread while
+  `disable()` waits for that same thread, which can deadlock during shutdown.
+- A repeated SELECT_REQ while already selected reaches the unconditional `select()` call and
+  raises `WrongSourceStateError`. The demo does not add duplicate select handling.
+- A truncated inbound HSMS frame can leave secsgem 0.3.0's protocol dispatcher waiting indefinitely
+  for the remaining bytes. The demo adds no frame reassembly timeout or malformed frame recovery.
+  These are bounded demo workarounds and limits, not production link hardening.
 
 Run it, then re-verify the export:
 
@@ -195,7 +209,7 @@ python secs_demo.py
 python verify_export.py secs
 ```
 
-The full suite (67 tests) runs through `python run_tests.py`. That runner collects the real
+The full suite (73 tests) runs through `python run_tests.py`. That runner collects the real
 unittest result and exits with the correct status deterministically, because secsgem can leave
 a non-daemon cleanup thread alive at interpreter shutdown after every test has passed. A failing
 suite still exits non-zero. The individual non-HSMS modules also run under `python -m unittest`.
