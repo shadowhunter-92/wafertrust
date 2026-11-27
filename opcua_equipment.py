@@ -15,7 +15,8 @@ import time
 
 from asyncua.sync import Client
 
-from opcua_equipment_sim import (NAMESPACE_URI, OBJECT_NAME, SV_NODES, EC_NODES)
+from opcua_equipment_sim import (NAMESPACE_URI, OBJECT_NAME, SV_NODES, EC_NODES,
+                                 METHOD_CALL_NODES)
 
 SUPPORTED_TOOLS = {
     "get_equipment_status", "get_status_variable", "list_status_variables",
@@ -45,6 +46,10 @@ class OpcuaEquipment:
             self._softrev = self._obj.get_child(f"{self._idx}:SoftwareRevision")
             self._sv_nodes = {s: self._obj.get_child(f"{self._idx}:{n}") for s, n in SV_NODES.items()}
             self._ec_nodes = {e: self._obj.get_child(f"{self._idx}:{n}") for e, n in EC_NODES.items()}
+            self._method_call_nodes = {
+                key: self._obj.get_child(f"{self._idx}:{name}")
+                for key, name in METHOD_CALL_NODES.items()
+            }
         except Exception:
             try:
                 self._client.disconnect()
@@ -70,7 +75,9 @@ class OpcuaEquipment:
     def _t_get_equipment_status(self, args):
         return {"communicationState": "COMMUNICATING",
                 "mdlrn": self._model.read_value(),
-                "softrev": self._softrev.read_value()}
+                "softrev": self._softrev.read_value(),
+                "methodCalls": {key: int(node.read_value())
+                                for key, node in self._method_call_nodes.items()}}
 
     def _t_get_status_variable(self, args):
         svid = int(args["svid"])

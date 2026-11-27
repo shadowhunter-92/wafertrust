@@ -23,12 +23,12 @@ SCENE 2 — GOVERNED: read-only flight recorder (pass-through + audit)
 SCENE 3 — GOVERNED: a write is BLOCKED pending human approval
 ========================================================================
   [write] BLOCKED  approval required for 'set_equipment_constant'
-           pending human approval: ab45af274d4e49f585d82226b9153dcd
+           pending human approval: a4351a775edb4cbe8980a7369af102a8
 
 ========================================================================
 SCENE 4 — Human approves; the write executes within budget
 ========================================================================
-  Operator approves ab45af274d4e49f585d82226b9153dcd: True
+  Operator approves a4351a775edb4cbe8980a7369af102a8: True
   [write] ALLOWED  cost=$500,000  -> {'ok': True, 'ecid': 2001, 'value': 400.0}
   Budget spent $500,000 / $600,000; remaining $100,000
 
@@ -36,7 +36,7 @@ SCENE 4 — Human approves; the write executes within budget
 SCENE 5 — Wafer-dollar circuit breaker: budget exhausted
 ========================================================================
   [write] BLOCKED  approval required for 'execute_command'
-           pending human approval: 4de9a4d748cd4a42bb42f5f0b4d008a3
+           pending human approval: 30b5148ace17448d95219dd060531c70
   [write] BLOCKED  spend cap exceeded (500000.0+0+500000.0 > 600000)
   >> Even with approval, the action is denied: it would risk more
      wafer-dollars than the shift budget allows.
@@ -51,13 +51,13 @@ SCENE 6 — IMPERSONATION: a forged call is denied fail-closed
 ========================================================================
 SCENE 7 — The flight recorder: complete, signed, independently verifiable
 ========================================================================
-  #0  allow get_equipment_status     ddd64aff9540  authorized
-  #1  allow list_alarms              896454091d59  authorized
-  #2  deny  set_equipment_constant   93feab7e3899  approval required for 'set_equipment_constant'
-  #3  allow set_equipment_constant   09737a489c3e  authorized
-  #4  deny  execute_command          c015abe1c34e  approval required for 'execute_command'
-  #5  deny  execute_command          f0b71a41c91f  spend cap exceeded (500000.0+0+500000.0 > 600000)
-  #6  deny  execute_command          1154bd5e2c1d  request-bound signed agent proof required
+  #0  allow get_equipment_status     7ef4dc0b6164  authorized
+  #1  allow list_alarms              463078b7ab10  authorized
+  #2  deny  set_equipment_constant   4bdee89998cb  approval required for 'set_equipment_constant'
+  #3  allow set_equipment_constant   09ce8b849a33  authorized
+  #4  deny  execute_command          113624375d96  approval required for 'execute_command'
+  #5  deny  execute_command          e3be949fbc6b  spend cap exceeded (500000.0+0+500000.0 > 600000)
+  #6  deny  execute_command          79fd9273a882  request-bound signed agent proof required
 
   Audit integrity verified (durable chain): True
   Exported 7 full-field entries -> audit-flight-recorder.jsonl

@@ -1,0 +1,11 @@
+{
+  "schema": "wafertrust.journal-checkpoint.v1",
+  "journal_file": "opcua-call-journal.jsonl",
+  "journal_sha256": "3d12eef7a1cf6128a90873c755a117cf8017b2602995d8632141356a2062d8f3",
+  "journal_entries": 13,
+  "audit_seq": 13,
+  "head_hash": "5a361fb69b01fae67723114579c93ae1c7565f63395bd2667242ed016bc59016",
+  "algo": "ed25519",
+  "public_key_hex": "71f42a1f45ff8866420288589dd3bdad6f2bdb5ea802ff59e2a6376c60a784cb",
+  "signature_hex": "65c96f30481ffe7656171b03fff3fbe24ac7a84abcd15280729ae64249f4d2a2502b3f53b6542485d6cb5cbaffe8942285e4f0d201fabfb92828e56d893ffe0c"
+}

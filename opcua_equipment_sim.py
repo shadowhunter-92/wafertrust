@@ -29,6 +29,8 @@ EC_MODEL = {2001: ("ChamberTempSetpoint", 350.0, 200.0, 450.0),
             2002: ("PressureLimit", 100.0, 50.0, 200.0)}
 SV_NODES = {svid: name for svid, (name, _v) in SV_MODEL.items()}
 EC_NODES = {ecid: name for ecid, (name, _v, _lo, _hi) in EC_MODEL.items()}
+METHOD_CALL_NODES = {"setConstant": "SetConstantCalls",
+                     "executeCommand": "ExecuteCommandCalls"}
 ACTIVE_LOT_WAFERS = 25
 WAFER_VALUE_USD = 20_000
 
@@ -47,7 +49,10 @@ class OpcuaEquipmentSim:
         self.scrapped_wafers = 0
         self.damage_usd = 0
         self.alarms: list[dict] = []
+        self.set_constant_calls = 0
+        self.execute_command_calls = 0
         self._ec_nodes: dict[int, object] = {}
+        self._method_call_nodes: dict[str, object] = {}
 
         self.server = Server()
         self.server.set_endpoint(f"opc.tcp://{address}:{port}/wafertrust/sim/")
@@ -57,6 +62,9 @@ class OpcuaEquipmentSim:
 
         obj.add_variable(idx, "ModelName", "WaferTrustSim")
         obj.add_variable(idx, "SoftwareRevision", "1.0")
+        for key, name in METHOD_CALL_NODES.items():
+            self._method_call_nodes[key] = obj.add_variable(
+                idx, name, 0, varianttype=ua.VariantType.Int32)
         for svid, (name, value) in SV_MODEL.items():
             obj.add_variable(idx, name, value, varianttype=ua.VariantType.Int32)
         for ecid, (name, value, _lo, _hi) in EC_MODEL.items():
@@ -75,6 +83,9 @@ class OpcuaEquipmentSim:
         self.alarms.append({"id": len(self.alarms) + 1, "text": text, "active": True})
 
     def _set_constant(self, parent, ecid, value):
+        self.set_constant_calls += 1
+        self._method_call_nodes["setConstant"].write_value(
+            ua.Variant(self.set_constant_calls, ua.VariantType.Int32))
         ecid = int(_val(ecid))
         value = float(_val(value))
         model = EC_MODEL.get(ecid)
@@ -89,6 +100,9 @@ class OpcuaEquipmentSim:
         return [ua.Variant(1, ua.VariantType.Int32)]
 
     def _execute_command(self, parent, command):
+        self.execute_command_calls += 1
+        self._method_call_nodes["executeCommand"].write_value(
+            ua.Variant(self.execute_command_calls, ua.VariantType.Int32))
         rcmd = str(_val(command)).upper()
         if rcmd == "ABORT":
             self._record_damage("ABORT command")

@@ -34,6 +34,12 @@ def witness_key_from_did(witness_id: str) -> str:
     return witness_id[len(_DID_PREFIX):]
 
 
+def journal_checkpoint_payload(manifest: dict) -> bytes:
+    return (f"wafertrust-journal-checkpoint:v1:{manifest['journal_file']}:"
+            f"{manifest['journal_sha256']}:{manifest['journal_entries']}:"
+            f"{manifest['audit_seq']}:{manifest['head_hash']}").encode("utf-8")
+
+
 def create_witness(checkpoint: dict, witness_identity: AgentIdentity, *,
                    anchor_reference: str) -> dict:
     return create_witness_statement(

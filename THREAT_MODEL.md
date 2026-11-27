@@ -62,13 +62,24 @@ rejects a checkpoint witnessed by the same key that signed it.
   budget or the per-call cap (`MaxCostPerCall`). (Demo scene 5.)
 - **Audit tampering within retained history** — editing an entry breaks the hash chain;
   `verify_integrity()` and the standalone `verify_export.py` detect it.
-- **Export / checkpoint tampering** — the exported chain, the signed checkpoint, and the
-  journal-to-entry-hash links are re-verified from the files alone; altering any of them fails
-  verification.
+- **Export / checkpoint tampering**: the exported chain, the signed checkpoint, the operator
+  signed journal checkpoint, and the journal-to-entry-hash links are re-verified from the files
+  alone. The journal checkpoint binds the exact journal bytes, entry count, and audit head, so
+  rewriting journal payloads and updating a derived summary hash fails verification.
 - **Checkpoint rollback / truncation past an anchor** — the independent-witness envelope binds
   the checkpoint digest and sequence; `verify_export.py` rejects a truncated or forked chain and
   a checkpoint witnessed by the operator's own key. With `--operator-key`/`--witness-key` the
   trust roots are pinned independently; without them the check is self-consistency only (warned).
+- **OPC UA dispatch-boundary evidence.** Simulator Int32 counters increment inside the
+  `SetConstant` and `ExecuteCommand` MethodCall callbacks. The tests and demo show zero method
+  calls for approval, budget, and caller-proof denials, one call for the approved write, and a
+  separate governed readback of the written value. The standalone verifier requires the derived
+  case summary for OPC UA exports and binds each counter observation, action, and readback to the
+  exported audit and journal. It checks chronology, continuity, unique action sequences, valid
+  contiguous identical denials followed by at most one allow, unrelated MethodCall dispatch, and
+  the approved request against the readback. Journal fields are trusted only after the operator
+  signed journal checkpoint verifies against the exact journal bytes and audit head. This measures
+  a software simulator, not real equipment.
 
 ## 5. Explicit non-goals (out of scope today)
 
@@ -141,6 +152,14 @@ These are **not** provided, and no claim is made otherwise:
   certification, and no production-safety or process-physics claim.
 - Governance is unchanged: identity, policy, budgets, approvals, and the hash-chained audit sit
   above the wire boundary exactly as in the in-process and HSMS demos.
+- `SetConstantCalls` and `ExecuteCommandCalls` are client writable simulator diagnostics, not
+  equipment-native safety evidence or attestation. They count MethodCall arrivals, including
+  simulator-rejected calls, and are read back through governed OPC UA Read requests.
+- `opcua-wire-evidence.json` is a derived, unsigned summary. Its source hashes and audit/journal
+  links support consistency checking, but do not make it a signed audit entry, independent proof
+  of a destination effect, or a production-safety claim. The operator signed journal checkpoint
+  authenticates the journal bytes; it is still same-host custody, not independent custody or WORM.
+  The same-host witness is not independent custody.
 
 ## 6. Residual risks
 

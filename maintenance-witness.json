@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "witness_id": "did:key:ed25519:f85f01d37d85ef0a12ddaa3df3bcf6704e0b16642a5bd3f9b6d01e66970434a5",
-  "checkpoint_sha256": "be938aea2a32fb86a6ab871607944fa03fe2d877f92c9a82378442088bff1cb0",
+  "witness_id": "did:key:ed25519:0b2ade2a49c2c30b04d1bdde8195cc5f73f4dda7933bbf0ee8bb8f0d166a6a62",
+  "checkpoint_sha256": "48bc3c0b26c9587edfaba37171667524b7cf9aaaf6ef4b2301e802564ad50971",
   "seq": 6,
-  "head_hash": "e7d0ea3167196ae1480729061820fb11984ac215adffd8b21a221ce566d7bc1c",
-  "witnessed_at": "2026-11-15T02:22:52.797939+00:00",
+  "head_hash": "c78c27a5ef5b7700deec3dcb7ba0435654c23d942604e34a2cf92c0cbf196d1c",
+  "witnessed_at": "2026-11-27T09:03:55.408140+00:00",
   "anchor_reference": "local-witness-only",
-  "signature_hex": "404a51f577d00351c2b0c9d34bd63ab1cb03a2fb9828fee266e9094ae39d1b48c5863f02a625c78207919a8ebf43790a743ceed52b541a2961ec9c62be15eb0e"
+  "signature_hex": "ffa4aea9547dc09fdf400f39b8d0ae48175a348e7bc4ede8642ddb9000551e22d3e2e769e9ea4bc292325d76853b912c5d088956a508c1a3714d09d22b083a0e"
 }

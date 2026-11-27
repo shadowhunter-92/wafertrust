@@ -1,6 +1,6 @@
 {
   "independently_time_anchored": false,
   "anchor_reference": "local-witness-only",
-  "operator_key_hex": "d66c8593e0b3c7bd26f11c4b166f4e2e77b3b821afaebec405071c3950a461b9",
-  "witness_key_hex": "084cc298cbd44a359d8c54fd5cd6f1c8a9fd6c74c513322180eb34a41899e796"
+  "operator_key_hex": "71f42a1f45ff8866420288589dd3bdad6f2bdb5ea802ff59e2a6376c60a784cb",
+  "witness_key_hex": "be349fa936d1bf02819d24ffc774448ae37680836dde941130718d0c03773a58"
 }

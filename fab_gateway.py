@@ -24,6 +24,7 @@ single-process demo, not a library to embed in a mixed-mode server.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import sys
@@ -161,21 +162,28 @@ class FabGovernanceGateway:
                        "needs_approval": exc.decision.needs_approval,
                        "approval_id": exc.approval_id, "cost": cost,
                        "operation_id": operation_id}
+        self.record_journal(wire, operation_id, cost, outcome)
+        return outcome
+
+    def record_journal(self, wire: dict, operation_id: str, cost: float,
+                       outcome: dict) -> dict:
         head = self.store.load_audit_head()
-        self.journal.append({
+        record = {
             "operation_id": operation_id, "wire": wire, "cost": cost,
             "allowed": outcome["allowed"], "reason": outcome.get("reason"),
             "result": outcome.get("result"),
             "seq": head["seq"] if head else None,
             "entry_hash": head["entry_hash"] if head else None,
-        })
-        return outcome
+        }
+        self.journal.append(record)
+        return record
 
     def export_flight_recorder(self, out_dir: str, stem: str) -> dict:
         """Write the complete flight recorder: full-field audit JSONL, an
         Ed25519-signed checkpoint over the chain head, an independent-witness
-        anchor envelope (optionally TSA time-anchored), and the call journal
-        (exact arguments + outcomes bound to audit entry hashes)."""
+        anchor envelope (optionally TSA time-anchored), the call journal
+        (exact arguments + outcomes bound to audit entry hashes), and an operator
+        signed checkpoint over the exact journal bytes and audit head."""
         audit = self.gw.audit
         paths = {
             "jsonl": os.path.join(out_dir, f"{stem}-flight-recorder.jsonl"),
@@ -219,6 +227,24 @@ class FabGovernanceGateway:
         with open(paths["journal"], "w", encoding="utf-8") as fh:
             for rec in self.journal:
                 fh.write(json.dumps(rec, default=str) + "\n")
+        with open(paths["journal"], "rb") as fh:
+            journal_sha256 = hashlib.sha256(fh.read()).hexdigest()
+        paths["journal_checkpoint"] = os.path.join(out_dir, f"{stem}-journal-checkpoint.json")
+        manifest = {
+            "schema": "wafertrust.journal-checkpoint.v1",
+            "journal_file": os.path.basename(paths["journal"]),
+            "journal_sha256": journal_sha256,
+            "journal_entries": len(self.journal),
+            "audit_seq": checkpoint["seq"],
+            "head_hash": checkpoint["head_hash"],
+            "algo": "ed25519",
+            "public_key_hex": self.operator.public_key_hex,
+        }
+        manifest["signature_hex"] = self.operator.sign(
+            anchor.journal_checkpoint_payload(manifest)).hex()
+        with open(paths["journal_checkpoint"], "w", encoding="utf-8") as fh:
+            json.dump(manifest, fh, indent=2)
+            fh.write("\n")
         return paths
 
     # --- operator helpers ---

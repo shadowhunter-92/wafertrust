@@ -10,6 +10,7 @@ Run:  python opcua_demo.py
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import os
 import subprocess
@@ -17,9 +18,9 @@ import sys
 import time
 import uuid
 
-from fab_gateway import FabGovernanceGateway, AgentIdentity, AuditLog, GovernanceError, canonical_payload
+from fab_gateway import FabGovernanceGateway, AgentIdentity, GovernanceError, canonical_payload
 from opcua_equipment import OpcuaEquipment, OpcuaError
-import anchor
+import verify_export
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.path.join(HERE, "opcua-governance.sqlite3")
@@ -65,6 +66,62 @@ def start_sim(port: int):
     raise RuntimeError("simulator did not become ready")
 
 
+def journal_link(record):
+    return {"operation_id": record["operation_id"],
+            "journal_seq": record["seq"],
+            "audit_seq": record["seq"],
+            "entry_hash": record["entry_hash"]}
+
+
+def status_observation(outcome, link):
+    return {"counts": outcome["result"]["methodCalls"], "link": link}
+
+
+def make_wire_case(case_id, link, queued, outcome, tool, service, counter,
+                   before, after, readback=None):
+    allowed = bool(outcome.get("allowed"))
+    case = {
+        "case_id": case_id,
+        **link,
+        "gateway": {"queued": queued, "final": "ALLOW" if allowed else "DENY",
+                    "executed": allowed, "reason": outcome.get("reason")},
+        "bridge": {"tool": tool, "opcua": service,
+                   "decision": "allowed" if allowed else "not_dispatched",
+                   "result": outcome.get("result")},
+        "simulator": {"method": counter, "before": before["counts"],
+                      "after": after["counts"],
+                      "before_observation": before["link"],
+                      "after_observation": after["link"],
+                      "method_calls_for_operation":
+                          after["counts"][counter] - before["counts"][counter]},
+        "refusal_location": None if allowed else "gateway",
+    }
+    if readback is not None:
+        case["readback"] = readback
+    return case
+
+
+def write_wire_evidence(out_dir, paths, cases):
+    sources = {}
+    for key in ("jsonl", "checkpoint", "journal", "journal_checkpoint", "witness", "anchor"):
+        with open(paths[key], "rb") as fh:
+            sources[key] = {"file": os.path.basename(paths[key]),
+                            "sha256": hashlib.sha256(fh.read()).hexdigest()}
+    evidence = {
+        "schema": "wafertrust.opcua-wire-evidence.v1",
+        "scope": verify_export.OPCUA_EVIDENCE_SCOPE,
+        "derived_summary": True,
+        "limitations": list(verify_export.OPCUA_EVIDENCE_LIMITATIONS),
+        "source_files": sources,
+        "cases": cases,
+    }
+    path = os.path.join(out_dir, "opcua-wire-evidence.json")
+    with open(path, "w", encoding="utf-8") as fh:
+        json.dump(evidence, fh, indent=2)
+        fh.write("\n")
+    return path
+
+
 async def main() -> int:
     hr("Real OPC UA wire path: SOFTWARE SIMULATOR (NoSecurity localhost), not real equipment")
     port = free_port()
@@ -82,32 +139,58 @@ async def main() -> int:
                               max_cost=750_000, db_path=DB_PATH)
     print(f"  Agent identity: {gw.agent_id} (Ed25519 DID); fail-closed production admission.")
 
-    hr("SCENE 1: Governed read over the wire (OPC UA Read)")
-    show("read", await gw.governed_call("get_equipment_status", {}))
+    hr("SCENE 1: Governed reads over the wire (OPC UA Read)")
+    initial_status = await gw.governed_call("get_equipment_status", {})
+    initial_link = journal_link(gw.journal[-1])
+    show("read", initial_status)
     show("read", await gw.governed_call("get_status_variable", {"svid": 1002}))
 
     hr("SCENE 2: EC write BLOCKED pending approval (MethodCall SetConstant)")
-    out = await gw.governed_call("set_equipment_constant", {"ecid": 2001, "value": 400})
-    show("write", out)
-    approval_id = out.get("approval_id")
+    approval_denial = await gw.governed_call(
+        "set_equipment_constant", {"ecid": 2001, "value": 400})
+    approval_link = journal_link(gw.journal[-1])
+    show("write", approval_denial)
+    after_approval_status = await gw.governed_call("get_equipment_status", {})
+    after_approval_link = journal_link(gw.journal[-1])
+    show("sim", after_approval_status)
+    approval_id = approval_denial.get("approval_id")
 
-    hr("SCENE 3: Human approves; write executes over the wire within budget")
+    hr("SCENE 3: Human approves; write executes and reads back over the wire")
     if approval_id:
         print(f"  Operator approves {approval_id}: {gw.approve(approval_id)}")
-    out = await gw.governed_call("set_equipment_constant", {"ecid": 2001, "value": 400},
-                                 operation_id=out["operation_id"])
-    show("write", out)
+    allowed = await gw.governed_call(
+        "set_equipment_constant", {"ecid": 2001, "value": 400},
+        operation_id=approval_denial["operation_id"])
+    allowed_link = journal_link(gw.journal[-1])
+    show("write", allowed)
+    after_write_status = await gw.governed_call("get_equipment_status", {})
+    after_write_link = journal_link(gw.journal[-1])
+    show("sim", after_write_status)
+    readback = await gw.governed_call("list_equipment_constants", {})
+    readback_link = journal_link(gw.journal[-1])
+    show("readback", readback)
+    readback_matches = any(item["ecid"] == 2001 and item["value"] == 400.0
+                           for item in readback["result"]["equipmentConstants"])
+    print(f"  Separate governed readback matches: {readback_matches}")
     b = gw.budget()
     print(f"  Budget spent ${b.spent:,.0f} / ${b.spend_limit:,.0f}; remaining ${b.remaining():,.0f}")
 
     hr("SCENE 4: Wafer-dollar circuit breaker (MethodCall ExecuteCommand ABORT)")
-    out = await gw.governed_call("execute_command", {"command": "ABORT"})
-    show("write", out)
-    if out.get("approval_id"):
-        gw.approve(out["approval_id"])
-    out = await gw.governed_call("execute_command", {"command": "ABORT"},
-                                 operation_id=out["operation_id"])
-    show("write", out)
+    command = await gw.governed_call("execute_command", {"command": "ABORT"})
+    command_link = journal_link(gw.journal[-1])
+    show("write", command)
+    after_command_status = await gw.governed_call("get_equipment_status", {})
+    after_command_link = journal_link(gw.journal[-1])
+    show("sim", after_command_status)
+    if command.get("approval_id"):
+        gw.approve(command["approval_id"])
+    budget_denial = await gw.governed_call(
+        "execute_command", {"command": "ABORT"}, operation_id=command["operation_id"])
+    budget_link = journal_link(gw.journal[-1])
+    show("write", budget_denial)
+    after_budget_status = await gw.governed_call("get_equipment_status", {})
+    after_budget_link = journal_link(gw.journal[-1])
+    show("sim", after_budget_status)
     print("  >> Denied: would risk more wafer-dollars than the shift budget allows.")
 
     hr("SCENE 5: Impersonation denied fail-closed")
@@ -119,41 +202,55 @@ async def main() -> int:
                        "operation_id": op}, sort_keys=True, separators=(",", ":")).encode()
     nonce = uuid.uuid4().hex
     signed_data = canonical_payload(gw.agent_id, nonce, body)
-
-    async def _never(_wire):
-        return {"should_not_run": True}
-
+    forgery = {"allowed": False, "result": None}
     try:
-        await gw.gw.route_call(agent_id=gw.agent_id, src_proto="mcp", dst_proto="mcp",
-                               src_wire=wire, invoke=_never, cost=500_000, operation_id=op,
-                               signed_body=body, signed_nonce=nonce, signed_data=signed_data,
-                               signature=impostor.sign(signed_data))
+        forgery["result"] = await gw.gw.route_call(
+            agent_id=gw.agent_id, src_proto="mcp", dst_proto="mcp",
+            src_wire=wire, invoke=gw._invoke, cost=500_000, operation_id=op,
+            signed_body=body, signed_nonce=nonce, signed_data=signed_data,
+            signature=impostor.sign(signed_data))
+        forgery["allowed"] = True
         print("  [forged] ALLOWED, this must never happen")
     except GovernanceError as exc:
+        forgery["reason"] = str(exc)
         print(f"  [forged] BLOCKED  {exc}")
+    forgery_record = gw.record_journal(wire, op, 500_000, forgery)
+    forgery_link = journal_link(forgery_record)
+    after_forgery_status = await gw.governed_call("get_equipment_status", {})
+    after_forgery_link = journal_link(gw.journal[-1])
+    show("sim", after_forgery_status)
 
-    hr("SCENE 6: Flight recorder, signed, witnessed, independently verifiable")
+    cases = [
+        make_wire_case("approval-denial", approval_link, "ASK", approval_denial,
+                       "set_equipment_constant", "MethodCall:SetConstant", "setConstant",
+                       status_observation(initial_status, initial_link),
+                       status_observation(after_approval_status, after_approval_link)),
+        make_wire_case("allowed-write", allowed_link, "ASK", allowed,
+                       "set_equipment_constant", "MethodCall:SetConstant", "setConstant",
+                       status_observation(after_approval_status, after_approval_link),
+                       status_observation(after_write_status, after_write_link),
+                       {**readback_link, "tool": "list_equipment_constants",
+                        "ecid": 2001, "value": 400.0, "matches": readback_matches}),
+        make_wire_case("command-approval-denial", command_link, "ASK", command,
+                       "execute_command", "MethodCall:ExecuteCommand", "executeCommand",
+                       status_observation(after_write_status, after_write_link),
+                       status_observation(after_command_status, after_command_link)),
+        make_wire_case("gateway-denial", budget_link, "ASK", budget_denial,
+                       "execute_command", "MethodCall:ExecuteCommand", "executeCommand",
+                       status_observation(after_command_status, after_command_link),
+                       status_observation(after_budget_status, after_budget_link)),
+        make_wire_case("proof-denial", forgery_link, None, forgery,
+                       "execute_command", "MethodCall:ExecuteCommand", "executeCommand",
+                       status_observation(after_budget_status, after_budget_link),
+                       status_observation(after_forgery_status, after_forgery_link)),
+    ]
+
+    hr("SCENE 6: Flight recorder and wire evidence independently re-verified")
     print(f"  Audit integrity verified: {gw.verify_integrity()}")
     paths = gw.export_flight_recorder(HERE, "opcua")
-    with open(paths["jsonl"], encoding="utf-8") as fh:
-        records = [json.loads(line) for line in fh if line.strip()]
-    with open(paths["checkpoint"], encoding="utf-8") as fh:
-        checkpoint = json.load(fh)
-    print(f"  Exported {len(records)} entries; checkpoint verified {AuditLog.verify_checkpoint(checkpoint)}")
-    with open(paths["witness"], encoding="utf-8") as fh:
-        witness = json.load(fh)
-    with open(paths["anchor"], encoding="utf-8") as fh:
-        meta = json.load(fh)
-    anchor_ok = True
-    try:
-        anchor.verify_anchor(records, checkpoint, witness,
-                             operator_key_hex=meta["operator_key_hex"],
-                             witness_key_hex=meta["witness_key_hex"])
-    except Exception:
-        anchor_ok = False
-    print(f"  Independent witness verified: {anchor_ok}")
-    print(f"  Independently time-anchored (TSA): {meta['independently_time_anchored']}")
-    print(f"  Chain re-verified from file: {AuditLog.verify_chain(records, require_genesis=True)}")
+    evidence_path = write_wire_evidence(HERE, paths, cases)
+    print(f"  Wire evidence: {os.path.basename(evidence_path)}")
+    verified = verify_export.verify("opcua", HERE)
     print("  Check it yourself: python verify_export.py opcua")
     print("\n  Real OPC UA protocol to a software simulator; every action authenticated,")
     print("  authorized, budgeted, approved, and logged. Not real equipment.\n")
@@ -164,7 +261,7 @@ async def main() -> int:
         proc.wait(timeout=5)
     except subprocess.TimeoutExpired:
         proc.kill()
-    return 0
+    return 0 if verified else 1
 
 
 if __name__ == "__main__":

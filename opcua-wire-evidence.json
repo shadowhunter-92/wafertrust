@@ -1,0 +1,273 @@
+{
+  "schema": "wafertrust.opcua-wire-evidence.v1",
+  "scope": "Real OPC UA Binary to a localhost software simulator running NoSecurity.",
+  "derived_summary": true,
+  "limitations": [
+    "This summary is not a signed audit entry. Verify the linked export and journal.",
+    "Method counters are client writable simulator diagnostics read through governed OPC UA Read calls, not attestation.",
+    "The simulator is not real equipment and this is not a production safety claim.",
+    "The witness runs on the same host and is not independent custody."
+  ],
+  "source_files": {
+    "jsonl": {
+      "file": "opcua-flight-recorder.jsonl",
+      "sha256": "f8d56aecdeb517e1f3da8c0ea8da64a2553db7e86aacb6facf0ef3ba319598f4"
+    },
+    "checkpoint": {
+      "file": "opcua-checkpoint.json",
+      "sha256": "550039b35b985e1e00baf65fd052ed6073f87398caa6f5b7cd3930279f65069f"
+    },
+    "journal": {
+      "file": "opcua-call-journal.jsonl",
+      "sha256": "3d12eef7a1cf6128a90873c755a117cf8017b2602995d8632141356a2062d8f3"
+    },
+    "journal_checkpoint": {
+      "file": "opcua-journal-checkpoint.json",
+      "sha256": "5fe1fa3ceff0ec90385668a5cfb1c6e6750476450ba7bf5563fccda891676281"
+    },
+    "witness": {
+      "file": "opcua-witness.json",
+      "sha256": "2e25746618a6a26a7444aca45258badb4f9302dbecfa6cb643f577249f8209d1"
+    },
+    "anchor": {
+      "file": "opcua-anchor.json",
+      "sha256": "af6f6c434a5816a68d4a4b477fac7d7b96d0ac6760451ecfe67e1511275e55aa"
+    }
+  },
+  "cases": [
+    {
+      "case_id": "approval-denial",
+      "operation_id": "2be70677ede84df0971c1d459db3dd2a",
+      "journal_seq": 2,
+      "audit_seq": 2,
+      "entry_hash": "929c266bec3a5a72adcee4040cc41f7ca52fa47bd46f88361af7a021b8d9b450",
+      "gateway": {
+        "queued": "ASK",
+        "final": "DENY",
+        "executed": false,
+        "reason": "approval required for 'set_equipment_constant'"
+      },
+      "bridge": {
+        "tool": "set_equipment_constant",
+        "opcua": "MethodCall:SetConstant",
+        "decision": "not_dispatched",
+        "result": null
+      },
+      "simulator": {
+        "method": "setConstant",
+        "before": {
+          "setConstant": 0,
+          "executeCommand": 0
+        },
+        "after": {
+          "setConstant": 0,
+          "executeCommand": 0
+        },
+        "before_observation": {
+          "operation_id": "74f1636cdaad4859951813d4ca26f125",
+          "journal_seq": 0,
+          "audit_seq": 0,
+          "entry_hash": "61aad942b75b1b944adfc73ddb35aa12e166e7554bd3b7325c39ec4a5e102ad7"
+        },
+        "after_observation": {
+          "operation_id": "db0e88ad04da4302b3eafef2b1a34e86",
+          "journal_seq": 3,
+          "audit_seq": 3,
+          "entry_hash": "7c9d6e95ba2944084967a7d7080b764b704143675eb66a74219ab672ad80e6c0"
+        },
+        "method_calls_for_operation": 0
+      },
+      "refusal_location": "gateway"
+    },
+    {
+      "case_id": "allowed-write",
+      "operation_id": "2be70677ede84df0971c1d459db3dd2a",
+      "journal_seq": 4,
+      "audit_seq": 4,
+      "entry_hash": "b5412d11df117e04aedc76537b7fc44e7c1eb0aa4c4b1d3773df84ee666c43a4",
+      "gateway": {
+        "queued": "ASK",
+        "final": "ALLOW",
+        "executed": true,
+        "reason": null
+      },
+      "bridge": {
+        "tool": "set_equipment_constant",
+        "opcua": "MethodCall:SetConstant",
+        "decision": "allowed",
+        "result": {
+          "ok": true,
+          "ecid": 2001,
+          "value": 400.0
+        }
+      },
+      "simulator": {
+        "method": "setConstant",
+        "before": {
+          "setConstant": 0,
+          "executeCommand": 0
+        },
+        "after": {
+          "setConstant": 1,
+          "executeCommand": 0
+        },
+        "before_observation": {
+          "operation_id": "db0e88ad04da4302b3eafef2b1a34e86",
+          "journal_seq": 3,
+          "audit_seq": 3,
+          "entry_hash": "7c9d6e95ba2944084967a7d7080b764b704143675eb66a74219ab672ad80e6c0"
+        },
+        "after_observation": {
+          "operation_id": "b74ddbddae2a48f29ef06dd060fc5499",
+          "journal_seq": 5,
+          "audit_seq": 5,
+          "entry_hash": "aee55ae7437c3d6ec5b88de4a4b8942ff591a574c7ccf428aa674a33085c34e6"
+        },
+        "method_calls_for_operation": 1
+      },
+      "refusal_location": null,
+      "readback": {
+        "operation_id": "57d7cdd875354b5b833a94dffd8bddd7",
+        "journal_seq": 6,
+        "audit_seq": 6,
+        "entry_hash": "5f1154836bd00a50fa870d4607c755877d2501ba789517be3e25ec7369eb3186",
+        "tool": "list_equipment_constants",
+        "ecid": 2001,
+        "value": 400.0,
+        "matches": true
+      }
+    },
+    {
+      "case_id": "command-approval-denial",
+      "operation_id": "f8ccd08e3d724075865fee7413526c96",
+      "journal_seq": 7,
+      "audit_seq": 7,
+      "entry_hash": "c72724cadd32090a4289e2e37f07ed7621b710434d5bf5f9493d095f058b11bb",
+      "gateway": {
+        "queued": "ASK",
+        "final": "DENY",
+        "executed": false,
+        "reason": "approval required for 'execute_command'"
+      },
+      "bridge": {
+        "tool": "execute_command",
+        "opcua": "MethodCall:ExecuteCommand",
+        "decision": "not_dispatched",
+        "result": null
+      },
+      "simulator": {
+        "method": "executeCommand",
+        "before": {
+          "setConstant": 1,
+          "executeCommand": 0
+        },
+        "after": {
+          "setConstant": 1,
+          "executeCommand": 0
+        },
+        "before_observation": {
+          "operation_id": "b74ddbddae2a48f29ef06dd060fc5499",
+          "journal_seq": 5,
+          "audit_seq": 5,
+          "entry_hash": "aee55ae7437c3d6ec5b88de4a4b8942ff591a574c7ccf428aa674a33085c34e6"
+        },
+        "after_observation": {
+          "operation_id": "5f010deac91e46d39f26c7a5f0be797a",
+          "journal_seq": 8,
+          "audit_seq": 8,
+          "entry_hash": "ac7f68200887ee9a4baa6d7b8f1f3a27faa0ad1316d59323daa6cf7d6cc7c14b"
+        },
+        "method_calls_for_operation": 0
+      },
+      "refusal_location": "gateway"
+    },
+    {
+      "case_id": "gateway-denial",
+      "operation_id": "f8ccd08e3d724075865fee7413526c96",
+      "journal_seq": 9,
+      "audit_seq": 9,
+      "entry_hash": "f2b6ce7c9324106ec0b434bf35601fd0ca7142a73df1574bfe491a170fca7db2",
+      "gateway": {
+        "queued": "ASK",
+        "final": "DENY",
+        "executed": false,
+        "reason": "spend cap exceeded (500000.0+0+500000.0 > 600000)"
+      },
+      "bridge": {
+        "tool": "execute_command",
+        "opcua": "MethodCall:ExecuteCommand",
+        "decision": "not_dispatched",
+        "result": null
+      },
+      "simulator": {
+        "method": "executeCommand",
+        "before": {
+          "setConstant": 1,
+          "executeCommand": 0
+        },
+        "after": {
+          "setConstant": 1,
+          "executeCommand": 0
+        },
+        "before_observation": {
+          "operation_id": "5f010deac91e46d39f26c7a5f0be797a",
+          "journal_seq": 8,
+          "audit_seq": 8,
+          "entry_hash": "ac7f68200887ee9a4baa6d7b8f1f3a27faa0ad1316d59323daa6cf7d6cc7c14b"
+        },
+        "after_observation": {
+          "operation_id": "a399c314bfc24d2bb9e2ddc2289ead2c",
+          "journal_seq": 10,
+          "audit_seq": 10,
+          "entry_hash": "755a8d04b57d42456db2b07439d552a467e0651bb308ccee7168c778b6030ada"
+        },
+        "method_calls_for_operation": 0
+      },
+      "refusal_location": "gateway"
+    },
+    {
+      "case_id": "proof-denial",
+      "operation_id": "ed100d33a46447f589cfc762d4c1dac6",
+      "journal_seq": 11,
+      "audit_seq": 11,
+      "entry_hash": "3bbc13b877dba58617366f9cedfb1a0382125c16594bacc621d99d24145e3321",
+      "gateway": {
+        "queued": null,
+        "final": "DENY",
+        "executed": false,
+        "reason": "request-bound signed agent proof required"
+      },
+      "bridge": {
+        "tool": "execute_command",
+        "opcua": "MethodCall:ExecuteCommand",
+        "decision": "not_dispatched",
+        "result": null
+      },
+      "simulator": {
+        "method": "executeCommand",
+        "before": {
+          "setConstant": 1,
+          "executeCommand": 0
+        },
+        "after": {
+          "setConstant": 1,
+          "executeCommand": 0
+        },
+        "before_observation": {
+          "operation_id": "a399c314bfc24d2bb9e2ddc2289ead2c",
+          "journal_seq": 10,
+          "audit_seq": 10,
+          "entry_hash": "755a8d04b57d42456db2b07439d552a467e0651bb308ccee7168c778b6030ada"
+        },
+        "after_observation": {
+          "operation_id": "6c92705e87f0468ebc066da61d6af3d5",
+          "journal_seq": 12,
+          "audit_seq": 12,
+          "entry_hash": "5a361fb69b01fae67723114579c93ae1c7565f63395bd2667242ed016bc59016"
+        },
+        "method_calls_for_operation": 0
+      },
+      "refusal_location": "gateway"
+    }
+  ]
+}

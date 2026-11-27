@@ -36,7 +36,8 @@ boundary: read calls are logged, and writes require approval and sufficient conf
   Entries are hash-chained, not individually signed; a checkpoint authenticates its signer's
   statement, not independent custody or the equipment's actual outcome.
 - **A call journal.** Every governed call's exact arguments and outcome are recorded and bound
-  to its audit entry hash, so the sequence of what ran can be reconstructed afterwards.
+  to its audit entry hash. A separate operator signed journal checkpoint commits to the exact
+  journal bytes, entry count, and audit head, so rewriting the journal and its summary hash fails.
 - **Optional durable keys + anchored checkpoints.** An encrypted keystore (AES-256-GCM under a
   scrypt passphrase) can persist the agent/operator/witness keys across restarts, and each export
   adds an independent-witness anchor envelope plus an optional RFC 3161 TSA time anchor. The
@@ -97,7 +98,7 @@ flowchart TD
     APP -->|"denied / needs approval"| DENY["GovernanceError<br/>denial is audited too"]
 
     OP["Operator<br/>separate key"] -->|"approve by approval_id"| APP
-    AUD --> EXP["export_flight_recorder<br/>full-field JSONL + signed checkpoint + call journal + witness anchor"]
+    AUD --> EXP["export_flight_recorder<br/>full-field JSONL + signed checkpoint + signed journal checkpoint + witness anchor"]
     OP -->|"signs checkpoint over chain head"| EXP
     EXP --> VER["verify_export.py<br/>standalone re-verification, no simulator"]
 ```
@@ -154,12 +155,12 @@ python verify_export.py audit --operator-key "$OPERATOR_PUB_HEX" --witness-key "
 | `opcua_demo.py` | Real OPC UA wire path: the same governed scenes over an opc.tcp connection to a software equipment simulator (NoSecurity localhost), then a signed export. See the OPC UA wire-path section below. |
 | `opcua_equipment_sim.py` | Software OPC UA equipment simulator (IEC 62541). Speaks real OPC UA Binary over opc.tcp; runs standalone or in-process for tests. Not real equipment. |
 | `opcua_equipment.py` | OPC UA client adapter implementing the same `.dispatch(tool, arguments)` contract over a bounded tool subset (Read for queries, MethodCall for governed writes). |
-| `verify_export.py` | Standalone verifier: re-checks an exported chain, checkpoint signature, journal linkage, and witness anchor (with optional pinned trust roots + TSA token) without the simulator. |
-| `run_tests.py` | Deterministic full-suite runner (73 tests). Exits with the real unittest status even if a secsgem cleanup thread lingers at shutdown. |
+| `verify_export.py` | Standalone verifier: re-checks an exported chain, checkpoint signature, signed journal checkpoint, journal linkage, and witness anchor (with optional pinned trust roots + TSA token) without the simulator. |
+| `run_tests.py` | Deterministic full-suite runner (80 tests). Exits with the real unittest status even if a secsgem cleanup thread lingers at shutdown. |
 | `test_hardening.py` | 14 tests: fail-closed authentication, request-bound approvals, budget breaker, idempotency, export/checkpoint tamper detection. |
-| `test_custody_anchor.py` | 13 tests: encrypted keystore round-trip + wrong-passphrase rejection, witness anchor + tamper detection, mocked TSA, durable identity across restart, pinned-root verification. |
+| `test_custody_anchor.py` | 15 tests: encrypted keystore round-trip + wrong-passphrase rejection, witness anchor + tamper detection, mocked TSA, durable identity across restart, pinned-root verification, signed journal tamper and missing checkpoint rejection. |
 | `test_secs_transport.py` | 27 tests: SECS-II decode helpers, simulator read/write paths, host adapter loopback, fail-closed connect, exact selected state checks, select ordering, live shutdown, and governed reads/writes audited over the real wire. |
-| `test_opcua_transport.py` | 19 tests: OPC UA simulator read/write/method paths, client adapter loopback, fail-closed connect, and governed reads/writes audited over the real opc.tcp wire. |
+| `test_opcua_transport.py` | 24 tests: OPC UA simulator read/write/method paths, client adapter loopback, fail-closed connect, governed reads/writes audited over the real opc.tcp wire, simulator method-call counters, pre-dispatch denial evidence, governed readback, and wire-evidence tamper detection. |
 | `keystore.py` | Optional encrypted-at-rest key custody (AES-256-GCM under a scrypt passphrase); persists agent/operator/witness keys across restarts. |
 | `anchor.py` | Independent-witness anchor wrapper over the kernel's `external_anchor`; creates and verifies a witness envelope over the checkpoint. |
 | `tsa.py` | Optional RFC 3161 TSA adapter (`rfc3161ng`); timestamps the checkpoint digest. Mocked in tests/CI; pinned FreeTSA cert for live use. |
@@ -209,7 +210,7 @@ python secs_demo.py
 python verify_export.py secs
 ```
 
-The full suite (73 tests) runs through `python run_tests.py`. That runner collects the real
+The full suite (80 tests) runs through `python run_tests.py`. That runner collects the real
 unittest result and exits with the correct status deterministically, because secsgem can leave
 a non-daemon cleanup thread alive at interpreter shutdown after every test has passed. A failing
 suite still exits non-zero. The individual non-HSMS modules also run under `python -m unittest`.
@@ -234,6 +235,19 @@ not real fab equipment, and this makes no production-safety or compliance claim.
 - Governance is unchanged: identity, policy, budgets, approvals, and the hash-chained audit sit
   above the wire boundary exactly as in the in-process and HSMS demos. The export re-verifies the
   same way.
+- The simulator exposes `SetConstantCalls` and `ExecuteCommandCalls` as Int32 Variable nodes.
+  They increment inside the MethodCall callbacks, including calls the simulator later rejects.
+  `get_equipment_status` reads them through governed OPC UA Read calls, so the demo can show zero
+  method calls for gateway denials and exactly one for the approved write. These variables are
+  client writable on the NoSecurity simulator and are diagnostics, not attestation.
+- `opcua-wire-evidence.json` is a derived summary, not a signed audit entry. It links every case
+  and counter observation to audit entries and call-journal records, binds the source exports by
+  SHA-256, and records a separate governed readback of the approved value. Journal authenticity
+  comes from the operator signed journal checkpoint, not from the recomputable summary hash.
+  `verify_export.py` requires both files for OPC UA verification and checks the stated scope and
+  limitations, before/action/after ordering, observation continuity, absence of unrelated allowed
+  MethodCalls, unique action sequences, contiguous identical denials followed by at most one allow,
+  and readback against the approved request and actual result.
 - Dependency: `asyncua==2.1.0` (LGPL-3.0-or-later), imported as a separable pip dependency, not
   vendored. WaferTrust's own code stays Apache-2.0. Only the OPC UA demo and tests import it.
 
@@ -260,6 +274,10 @@ python verify_export.py opcua
 - `audit-call-journal.jsonl`, `maintenance-call-journal.jsonl`, `secs-call-journal.jsonl`, `opcua-call-journal.jsonl` — exact tool arguments and
   outcomes for every governed call, bound to audit entry hashes. The secs journal is from the real
   HSMS/SECS-II wire run and the opcua journal from the real OPC UA wire run, both to the software simulator.
+- `audit-journal-checkpoint.json`, `maintenance-journal-checkpoint.json`, `secs-journal-checkpoint.json`, `opcua-journal-checkpoint.json`: operator Ed25519 signatures over the exact journal SHA-256, entry count, and audit head. Required by the standalone verifier.
+- `opcua-wire-evidence.json`. Derived OPC UA case summary with source-file hashes, audit and
+  journal links, simulator method-call deltas, and the approved-write readback. It is not a signed
+  audit entry, independent custody, or evidence of real equipment behavior.
 - `secsgem-run-log.txt`, `maintenance-run-log.txt` — console run logs from the current code.
 
 Verify any export yourself (requires the AgentBridge clone, no simulator):
@@ -340,7 +358,7 @@ SCENE 7 — The flight recorder: complete, signed, independently verifiable
 ```
 
 Each demo run recreates its own SQLite governance store (`*.sqlite3`, gitignored); the
-exported JSONL/checkpoint/journal/witness/anchor files are the shareable evidence. `fab_gateway.py`
+exported JSONL/checkpoint/journal/signed journal checkpoint/witness/anchor files are the shareable evidence. `fab_gateway.py`
 sets `AGENTBRIDGE_ENV=production` process-wide for fail-closed admission — this is a single-process
 demo, not a mixed-mode library. The equipment/maintenance systems are laptop-only simulator
 stubs, with no real fab hardware. A real integration would need an actual equipment connector,

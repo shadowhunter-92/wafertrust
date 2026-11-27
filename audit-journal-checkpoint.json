@@ -1,0 +1,11 @@
+{
+  "schema": "wafertrust.journal-checkpoint.v1",
+  "journal_file": "audit-call-journal.jsonl",
+  "journal_sha256": "6b037d0924347b8dad4ba93b58b7159960b19b98b2fad18db02e76eddfe47c27",
+  "journal_entries": 6,
+  "audit_seq": 7,
+  "head_hash": "79fd9273a882fd9f7b1fec4d36da111fea40c48b466020d4e531e53975aaefd2",
+  "algo": "ed25519",
+  "public_key_hex": "ab0e841f62361f428e905daaf3613e9b7316e4ee5181e245da796514d85ae021",
+  "signature_hex": "ac3fad2604db134743f1f952bad28adb5206414a1c3b99d8730ad4febc89be06822e007d7c7dd723ca57d5c9b4fe1310edb7efa0234c2125b4309615bd2b7002"
+}

@@ -157,6 +157,7 @@ class GatewayCustodyCase(unittest.TestCase):
         paths = g.export_flight_recorder(self._tmp.name, "audit")
         self.assertIn("witness", paths)
         self.assertIn("anchor", paths)
+        self.assertIn("journal_checkpoint", paths)
         with open(paths["anchor"], encoding="utf-8") as fh:
             meta = json.load(fh)
         self.assertFalse(meta["independently_time_anchored"])
@@ -194,6 +195,26 @@ class VerifyExportCase(unittest.TestCase):
                                   operator_key=meta["operator_key_hex"],
                                   witness_key=meta["witness_key_hex"])
         self.assertTrue(ok)
+
+    def test_rewritten_journal_fails_with_pinned_operator_key(self):
+        meta = self._export()
+        journal_path = os.path.join(self._tmp.name, "audit-call-journal.jsonl")
+        with open(journal_path, encoding="utf-8") as fh:
+            journal = [json.loads(line) for line in fh if line.strip()]
+        journal[0]["result"]["mdlrn"] = "Rewritten"
+        with open(journal_path, "w", encoding="utf-8") as fh:
+            for record in journal:
+                fh.write(json.dumps(record) + "\n")
+        self.assertFalse(verify_export.verify(
+            "audit", self._tmp.name, operator_key=meta["operator_key_hex"],
+            witness_key=meta["witness_key_hex"]))
+
+    def test_verify_requires_signed_journal_checkpoint(self):
+        meta = self._export()
+        os.remove(os.path.join(self._tmp.name, "audit-journal-checkpoint.json"))
+        self.assertFalse(verify_export.verify(
+            "audit", self._tmp.name, operator_key=meta["operator_key_hex"],
+            witness_key=meta["witness_key_hex"]))
 
     def test_tampered_witness_fails(self):
         meta = self._export()
