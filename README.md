@@ -391,6 +391,12 @@ are already implemented.
 - [Production Gap Closure Plan](docs/PRODUCTION_GAP_CLOSURE_PLAN.md)
 - [Safety Boundary and Threat Model Addendum](docs/SAFETY_BOUNDARY_AND_THREAT_MODEL_ADDENDUM.md)
 
+### P0/P1 safety and pilot qualification
+
+- [P0/P1 Safety and Pilot Qualification](docs/P0_P1_SAFETY_AND_PILOT_QUALIFICATION.md) — destination fencing, independent witness custody, OPC UA trust lifecycle, process safety envelope, multi-tenant hardening and vendor-controlled lab acceptance.
+- The destination-fencing work in this branch is a reference SQLite destination, not an equipment-side implementation. It does not fence HSMS/OPC UA physical effects.
+- The external witness is a reference service, not separately deployed WORM custody. No live equipment writes are authorized.
+
 ### Latest hardening increment
 
 - [External Witness Service and Secure OPC UA Notes](docs/EXTERNAL_WITNESS_AND_SECURE_OPCUA.md)
