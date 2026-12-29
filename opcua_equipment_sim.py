@@ -15,6 +15,8 @@ from __future__ import annotations
 import argparse
 import socket
 import time
+import ipaddress
+import os
 
 from asyncua import ua
 from asyncua.sync import Server
@@ -40,9 +42,17 @@ def _val(arg):
 
 
 class OpcuaEquipmentSim:
-    def __init__(self, port: int = 4840, address: str = "127.0.0.1") -> None:
+    def __init__(self, port: int = 4840, address: str = "127.0.0.1", *,
+                 server_certificate: str | None = None,
+                 server_private_key: str | None = None) -> None:
         self.port = port
         self.address = address
+        secure = bool(server_certificate and server_private_key)
+        if bool(server_certificate) != bool(server_private_key):
+            raise ValueError("both server certificate and private key are required")
+        if not secure and not ipaddress.ip_address(address).is_loopback:
+            raise ValueError("NoSecurity simulator may bind only to loopback; configure certificate security for remote access")
+        self.secure = secure
         self.sv = {k: v[1] for k, v in SV_MODEL.items()}
         self.ec = {k: v[1] for k, v in EC_MODEL.items()}
         self.control_state = "ONLINE"
@@ -56,7 +66,12 @@ class OpcuaEquipmentSim:
 
         self.server = Server()
         self.server.set_endpoint(f"opc.tcp://{address}:{port}/wafertrust/sim/")
-        self.server.set_security_policy([ua.SecurityPolicyType.NoSecurity])
+        if secure:
+            self.server.load_certificate(server_certificate)
+            self.server.load_private_key(server_private_key)
+            self.server.set_security_policy([ua.SecurityPolicyType.Basic256Sha256_SignAndEncrypt])
+        else:
+            self.server.set_security_policy([ua.SecurityPolicyType.NoSecurity])
         idx = self.server.register_namespace(NAMESPACE_URI)
         obj = self.server.nodes.objects.add_object(idx, OBJECT_NAME)
 
@@ -135,11 +150,16 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="WaferTrust OPC UA equipment simulator (software only).")
     parser.add_argument("--port", type=int, default=4840)
     parser.add_argument("--address", default="127.0.0.1")
+    parser.add_argument("--server-certificate", default=os.getenv("WAFERTRUST_OPCUA_SERVER_CERT"))
+    parser.add_argument("--server-private-key", default=os.getenv("WAFERTRUST_OPCUA_SERVER_KEY"))
     args = parser.parse_args()
-    sim = OpcuaEquipmentSim(port=args.port, address=args.address)
+    sim = OpcuaEquipmentSim(port=args.port, address=args.address,
+                            server_certificate=args.server_certificate,
+                            server_private_key=args.server_private_key)
     sim.start()
+    mode = "Basic256Sha256 SignAndEncrypt" if sim.secure else "NoSecurity loopback-only"
     print(f"WaferTrustSim listening on opc.tcp://{args.address}:{args.port}/wafertrust/sim/ "
-          f"(software simulator, NoSecurity localhost). Ctrl+C to stop.", flush=True)
+          f"(software simulator, {mode}). Ctrl+C to stop.", flush=True)
     try:
         while True:
             time.sleep(0.5)
