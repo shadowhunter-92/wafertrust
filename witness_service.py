@@ -96,30 +96,39 @@ def create_app(*, db_path: str | None = None, bearer_token: str | None = None,
     @app.post("/v1/checkpoints")
     def submit(request: CheckpointRequest, authorization: str | None = Header(default=None)):
         authenticate(authorization)
+        conn.execute("BEGIN IMMEDIATE")
         cp = request.checkpoint
         if cp.get("public_key_hex") != operator_key or not AuditLog.verify_checkpoint(cp):
+            conn.rollback()
             raise HTTPException(status_code=422, detail="invalid operator checkpoint signature")
         records = request.records
         if not AuditLog.verify_chain(records, require_genesis=True):
+            conn.rollback()
             raise HTTPException(status_code=422, detail="audit chain invalid or incomplete")
         seq = cp.get("seq")
         if not isinstance(seq, int) or isinstance(seq, bool) or seq < 0 or seq > len(records):
+            conn.rollback()
             raise HTTPException(status_code=422, detail="checkpoint sequence invalid")
         expected_head = AuditLog.GENESIS if seq == 0 else records[seq - 1]["entry_hash"]
         if cp.get("head_hash") != expected_head:
+            conn.rollback()
             raise HTTPException(status_code=422, detail="checkpoint does not match supplied chain")
         digest = checkpoint_digest(cp)
         old = conn.execute("SELECT * FROM witness_receipts WHERE stream_id=? ORDER BY seq DESC LIMIT 1",
                            (request.stream_id,)).fetchone()
         if old:
             if seq < old["seq"]:
+                conn.rollback()
                 raise HTTPException(status_code=409, detail="checkpoint rollback rejected")
             if seq == old["seq"]:
                 if digest != old["checkpoint_sha256"]:
+                    conn.rollback()
                     raise HTTPException(status_code=409, detail="same sequence has a different checkpoint")
+                conn.rollback()
                 return json.loads(old["witness_json"])
             old_head = AuditLog.GENESIS if old["seq"] == 0 else records[old["seq"] - 1]["entry_hash"]
             if old_head != old["head_hash"]:
+                conn.rollback()
                 raise HTTPException(status_code=409, detail="audit history forked from last witnessed head")
         witnessed_at = datetime.now(timezone.utc).isoformat()
         receipt = create_witness_statement(
