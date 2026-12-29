@@ -381,3 +381,25 @@ and the explicit non-goals (no process-physics safety, no WORM, no HSM-grade or 
 
 WaferTrust is licensed under the [Apache License 2.0](LICENSE).
 Copyright 2026 Haider Ali. Built on AgentBridge (Apache-2.0).
+
+## Expanded product and engineering plans
+
+The following documents define target requirements and evidence gates. They do not mean the controls
+are already implemented.
+
+- [Product Scope and Industrial Pilot Plan](docs/PRODUCT_SCOPE_AND_PILOT.md)
+- [Production Gap Closure Plan](docs/PRODUCTION_GAP_CLOSURE_PLAN.md)
+- [Safety Boundary and Threat Model Addendum](docs/SAFETY_BOUNDARY_AND_THREAT_MODEL_ADDENDUM.md)
+
+### P0/P1 safety and pilot qualification
+
+- [P0/P1 Safety and Pilot Qualification](docs/P0_P1_SAFETY_AND_PILOT_QUALIFICATION.md) — destination fencing, independent witness custody, OPC UA trust lifecycle, process safety envelope, multi-tenant hardening and vendor-controlled lab acceptance.
+- The destination-fencing work in this branch is a reference SQLite destination, not an equipment-side implementation. It does not fence HSMS/OPC UA physical effects.
+- The external witness is a reference service, not separately deployed WORM custody. No live equipment writes are authorized.
+
+### Latest hardening increment
+
+- [External Witness Service and Secure OPC UA Notes](docs/EXTERNAL_WITNESS_AND_SECURE_OPCUA.md)
+- `witness_service.py` is a reference API for signed checkpoint validation and append-only receipt history. It is not yet independently hosted, WORM-backed or HSM-custodied.
+- OPC UA simulator/client now support certificate-based Basic256Sha256 SignAndEncrypt configuration and restrict NoSecurity to loopback. Simulator tests remain software-only.
+- These changes require a fresh CI run and security review before merge; they do not qualify live equipment control.

@@ -12,8 +12,11 @@ codes mirroring SECS EAC/HCACK. Dependency: asyncua==2.1.0 (LGPL-3.0-or-later).
 from __future__ import annotations
 
 import time
+import os
 
 from asyncua.sync import Client
+from asyncua import ua
+from asyncua.crypto.security_policies import SecurityPolicyBasic256Sha256
 
 from opcua_equipment_sim import (NAMESPACE_URI, OBJECT_NAME, SV_NODES, EC_NODES,
                                  METHOD_CALL_NODES)
@@ -30,13 +33,32 @@ class OpcuaError(RuntimeError):
 
 class OpcuaEquipment:
     def __init__(self, port: int = 4840, address: str = "127.0.0.1",
-                 connect_timeout: float = 10.0) -> None:
+                 connect_timeout: float = 10.0, *,
+                 client_certificate: str | None = None,
+                 client_private_key: str | None = None,
+                 server_certificate: str | None = None) -> None:
         url = f"opc.tcp://{address}:{port}/wafertrust/sim/"
+        client_certificate = client_certificate or os.getenv("WAFERTRUST_OPCUA_CLIENT_CERT")
+        client_private_key = client_private_key or os.getenv("WAFERTRUST_OPCUA_CLIENT_KEY")
+        server_certificate = server_certificate or os.getenv("WAFERTRUST_OPCUA_SERVER_CERT")
+        secure = bool(client_certificate and client_private_key and server_certificate)
+        if any((client_certificate, client_private_key, server_certificate)) and not secure:
+            raise OpcuaError("secure OPC UA requires client certificate, client private key, and pinned server certificate")
+        if not secure and address not in {"127.0.0.1", "::1", "localhost"}:
+            raise OpcuaError("NoSecurity OPC UA client is restricted to loopback")
         self._client = Client(url)
         # The sync Client starts a non-daemon ThreadLoop at construction; only
         # disconnect() stops it. On any construction failure we must disconnect,
         # otherwise the leaked loop thread hangs interpreter shutdown.
         try:
+            if secure:
+                self._client.set_security(
+                    SecurityPolicyBasic256Sha256,
+                    client_certificate,
+                    client_private_key,
+                    server_certificate=server_certificate,
+                    mode=ua.MessageSecurityMode.SignAndEncrypt,
+                )
             if not self._connect(connect_timeout):
                 raise OpcuaError(f"OPC UA session not established within {connect_timeout}s ({url})")
             self._idx = self._client.get_namespace_index(NAMESPACE_URI)

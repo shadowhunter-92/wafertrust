@@ -485,3 +485,23 @@ class GatewayOverWire(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_opcua_simulator_refuses_remote_nosecurity_binding(self):
+        from opcua_equipment_sim import OpcuaEquipmentSim
+        with self.assertRaises(ValueError):
+            OpcuaEquipmentSim(address="0.0.0.0")
+
+    def test_opcua_simulator_requires_certificate_pair(self):
+        from opcua_equipment_sim import OpcuaEquipmentSim
+        with self.assertRaises(ValueError):
+            OpcuaEquipmentSim(server_certificate="server.der")
+
+    def test_opcua_client_refuses_remote_nosecurity(self):
+        from opcua_equipment import OpcuaEquipment, OpcuaError
+        with self.assertRaises(OpcuaError):
+            OpcuaEquipment(address="0.0.0.0", connect_timeout=0.01)
+
+    def test_opcua_client_requires_complete_trust_configuration(self):
+        from opcua_equipment import OpcuaEquipment, OpcuaError
+        with self.assertRaises(OpcuaError):
+            OpcuaEquipment(client_certificate="client.der", connect_timeout=0.01)
