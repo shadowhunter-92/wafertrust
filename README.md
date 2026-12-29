@@ -390,3 +390,10 @@ are already implemented.
 - [Product Scope and Industrial Pilot Plan](docs/PRODUCT_SCOPE_AND_PILOT.md)
 - [Production Gap Closure Plan](docs/PRODUCTION_GAP_CLOSURE_PLAN.md)
 - [Safety Boundary and Threat Model Addendum](docs/SAFETY_BOUNDARY_AND_THREAT_MODEL_ADDENDUM.md)
+
+### Latest hardening increment
+
+- [External Witness Service and Secure OPC UA Notes](docs/EXTERNAL_WITNESS_AND_SECURE_OPCUA.md)
+- `witness_service.py` is a reference API for signed checkpoint validation and append-only receipt history. It is not yet independently hosted, WORM-backed or HSM-custodied.
+- OPC UA simulator/client now support certificate-based Basic256Sha256 SignAndEncrypt configuration and restrict NoSecurity to loopback. Simulator tests remain software-only.
+- These changes require a fresh CI run and security review before merge; they do not qualify live equipment control.
