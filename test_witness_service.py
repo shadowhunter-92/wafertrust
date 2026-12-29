@@ -74,5 +74,23 @@ class WitnessServiceTests(unittest.TestCase):
         self.assertEqual(self.submit(checkpoint=cp).status_code, 409)
 
 
+    def test_stale_checkpoint_rejected_after_newer_checkpoint(self):
+        self.assertEqual(self.submit().status_code, 200)
+        self.audit.record(actor="agent-1", action="second_call", source_protocol="mcp",
+                          target_protocol="opcua", capability="read", decision="allow")
+        newer_records = [entry.__dict__ for entry in self.audit.entries()]
+        newer_checkpoint = self.audit.checkpoint(self.operator.sign, self.operator.public_key_hex)
+        self.assertEqual(self.submit(checkpoint=newer_checkpoint, records=newer_records).status_code, 200)
+        self.assertEqual(self.submit().status_code, 409)
+
+    def test_same_sequence_fork_rejected(self):
+        self.assertEqual(self.submit().status_code, 200)
+        fork_audit = AuditLog()
+        fork_audit.record(actor="other-agent", action="different_call", source_protocol="mcp",
+                          target_protocol="opcua", capability="read", decision="allow")
+        fork_records = [entry.__dict__ for entry in fork_audit.entries()]
+        fork_checkpoint = fork_audit.checkpoint(self.operator.sign, self.operator.public_key_hex)
+        self.assertEqual(self.submit(checkpoint=fork_checkpoint, records=fork_records).status_code, 409)
+
 if __name__ == "__main__":
     unittest.main()
