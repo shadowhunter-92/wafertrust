@@ -32,7 +32,7 @@ class WitnessServiceTests(unittest.TestCase):
 
     def submit(self, checkpoint=None, records=None, headers=None):
         return self.client.post("/v1/checkpoints", headers=headers or self.headers,
-                                json={"stream_id": "site-a/agent-a",
+                                json={"stream_id": "site-a-agent-a",
                                       "records": records if records is not None else self.records,
                                       "checkpoint": checkpoint if checkpoint is not None else self.checkpoint})
 
@@ -41,7 +41,7 @@ class WitnessServiceTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         receipt = response.json()
         self.assertEqual(receipt["seq"], self.checkpoint["seq"])
-        latest = self.client.get("/v1/streams/site-a/agent-a/latest", headers=self.headers)
+        latest = self.client.get("/v1/streams/site-a-agent-a/latest", headers=self.headers)
         self.assertEqual(latest.status_code, 200)
         self.assertEqual(latest.json(), receipt)
 
